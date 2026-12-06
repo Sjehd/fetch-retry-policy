@@ -1,0 +1,14 @@
+{
+  "name": "fetch-retry-policy",
+  "version": "1.0.0",
+  "description": "A dependency-free Fetch wrapper with bounded retries and Retry-After support.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": { ".": "./src/index.js" },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/index.js"
+  },
+  "keywords": ["fetch", "retry", "http", "backoff", "retry-after", "abortsignal"],
+  "license": "MIT"
+}

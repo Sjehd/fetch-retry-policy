@@ -1,0 +1,134 @@
+const DEFAULT_RETRY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const DEFAULT_RETRY_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+function abortError(signal) {
+  return signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}
+
+function abortableSleep(milliseconds, signal) {
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  if (milliseconds <= 0) return Promise.resolve();
+
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, milliseconds);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(abortError(signal));
+    };
+
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
+/**
+ * Parse the HTTP Retry-After header as delta-seconds or an HTTP date.
+ * Returns null when the value is absent or invalid.
+ */
+export function parseRetryAfter(value, now = Date.now()) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Math.max(0, Math.ceil(Number(trimmed) * 1000));
+  }
+
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return null;
+  return Math.max(0, timestamp - now);
+}
+
+function validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random }) {
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new TypeError("maxAttempts must be an integer greater than or equal to 1.");
+  }
+  for (const [name, value] of Object.entries({ baseDelayMs, maxDelayMs, maxRetryAfterMs })) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new TypeError(`${name} must be a finite non-negative number.`);
+    }
+  }
+  if (typeof random !== "function") throw new TypeError("random must be a function.");
+}
+
+function getHeader(response, name) {
+  try {
+    return response.headers?.get?.(name) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch with bounded retries for safe methods.
+ *
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init]
+ * @param {object} [options]
+ * @returns {Promise<Response>}
+ */
+export async function retryFetch(input, init = {}, options = {}) {
+  const {
+    maxAttempts = 3,
+    baseDelayMs = 250,
+    maxDelayMs = 10_000,
+    maxRetryAfterMs = 30_000,
+    retryStatuses = DEFAULT_RETRY_STATUSES,
+    retryMethods = DEFAULT_RETRY_METHODS,
+    fetchImpl = globalThis.fetch,
+    sleep = abortableSleep,
+    random = Math.random,
+    now = Date.now,
+  } = options;
+
+  validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random });
+  if (typeof fetchImpl !== "function") throw new TypeError("A Fetch-compatible fetchImpl function is required.");
+  if (typeof sleep !== "function") throw new TypeError("sleep must be a function.");
+  if (!retryStatuses || typeof retryStatuses.has !== "function") {
+    throw new TypeError("retryStatuses must be a Set-like object with a has() method.");
+  }
+  if (!retryMethods || typeof retryMethods.has !== "function") {
+    throw new TypeError("retryMethods must be a Set-like object with a has() method.");
+  }
+
+  const method = String(init.method ?? input?.method ?? "GET").toUpperCase();
+  const canRetry = retryMethods.has(method);
+  const signal = init.signal ?? input?.signal;
+
+  for (let attempt = 1; ; attempt += 1) {
+    let response;
+
+    try {
+      response = await fetchImpl(input, init);
+    } catch (error) {
+      if (!canRetry || attempt >= maxAttempts || signal?.aborted) throw error;
+      const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
+      const delay = Math.floor(Math.min(1, Math.max(0, random())) * ceiling);
+      await sleep(delay, signal);
+      continue;
+    }
+
+    if (!canRetry || attempt >= maxAttempts || !retryStatuses.has(response.status)) {
+      return response;
+    }
+
+    const retryAfter = parseRetryAfter(getHeader(response, "retry-after"), now());
+    const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
+    const backoff = Math.floor(Math.min(1, Math.max(0, random())) * ceiling);
+    const delay = retryAfter === null ? backoff : Math.min(maxRetryAfterMs, retryAfter);
+
+    try {
+      await response.body?.cancel?.();
+    } catch {
+      // A failed body cancellation must not hide the response retry decision.
+    }
+
+    await sleep(delay, signal);
+  }
+}
+
+export { DEFAULT_RETRY_METHODS, DEFAULT_RETRY_STATUSES };
