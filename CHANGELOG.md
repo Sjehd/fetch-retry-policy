@@ -4,7 +4,8 @@
 
 - Parse Retry-After delta-seconds according to HTTP syntax (whole digits only).
 - Fall back to bounded jitter when a Retry-After value is invalid.
-- Validate the injected clock option and cover the new cases with tests.
+- Validate the injected clock and random samples.
+- Add regression coverage for aborting retry waits and cancelling discarded response bodies.
 
 ## 1.1.0
 

@@ -26,6 +26,14 @@ function abortableSleep(milliseconds, signal) {
   });
 }
 
+function jitterDelay(random, ceiling) {
+  const sample = random();
+  if (!Number.isFinite(sample)) {
+    throw new TypeError("random must return a finite number.");
+  }
+  return Math.floor(Math.min(1, Math.max(0, sample)) * ceiling);
+}
+
 /**
  * Parse the HTTP Retry-After header as delta-seconds or an HTTP date.
  * Delta-seconds follow the HTTP grammar and therefore contain whole digits only.
@@ -112,8 +120,7 @@ export async function retryFetch(input, init = {}, options = {}) {
     } catch (error) {
       if (!canRetry || attempt >= maxAttempts || signal?.aborted) throw error;
       const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
-      const delay = Math.floor(Math.min(1, Math.max(0, random())) * ceiling);
-      await sleep(delay, signal);
+      await sleep(jitterDelay(random, ceiling), signal);
       continue;
     }
 
@@ -123,7 +130,7 @@ export async function retryFetch(input, init = {}, options = {}) {
 
     const retryAfter = parseRetryAfter(getHeader(response, "retry-after"), now());
     const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
-    const backoff = Math.floor(Math.min(1, Math.max(0, random())) * ceiling);
+    const backoff = jitterDelay(random, ceiling);
     const delay = retryAfter === null ? backoff : Math.min(maxRetryAfterMs, retryAfter);
 
     try {

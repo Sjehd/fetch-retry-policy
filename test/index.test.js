@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseRetryAfter, retryFetch } from "../src/index.js";
 
-function response(status, headers = {}) {
+function response(status, headers = {}, onCancel = () => {}) {
   return {
     status,
     headers: { get: (name) => headers[name.toLowerCase()] ?? null },
-    body: { cancel: async () => {} },
+    body: { cancel: async () => onCancel() },
   };
 }
 
@@ -122,7 +122,7 @@ test("returns the last retryable response when attempts are exhausted", async ()
   assert.equal(calls, 2);
 });
 
-test("validates retry configuration", async () => {
+test("validates retry configuration and random samples", async () => {
   await assert.rejects(
     retryFetch("https://example.test", {}, { fetchImpl: async () => response(200), maxAttempts: 0 }),
     /maxAttempts/,
@@ -131,6 +131,40 @@ test("validates retry configuration", async () => {
     retryFetch("https://example.test", {}, { fetchImpl: async () => response(200), now: 1 }),
     /now/,
   );
+  await assert.rejects(
+    retryFetch("https://example.test", {}, {
+      fetchImpl: async () => response(503),
+      sleep: async () => {},
+      random: () => Number.NaN,
+    }),
+    /random must return a finite number/,
+  );
+});
+
+test("aborts the real retry wait when the request signal is aborted", async () => {
+  const controller = new AbortController();
+  const { options } = testOptions({
+    baseDelayMs: 1_000,
+    random: () => 1,
+    fetchImpl: async () => response(503),
+  });
+  const promise = retryFetch("https://example.test", { signal: controller.signal }, options);
+  setTimeout(() => controller.abort(new Error("cancelled by test")), 10);
+  await assert.rejects(promise, /cancelled by test/);
+});
+
+test("cancels a retry response body before waiting", async () => {
+  let cancellations = 0;
+  let calls = 0;
+  const { options } = testOptions({
+    fetchImpl: async () => (++calls === 1
+      ? response(503, {}, () => { cancellations += 1; })
+      : response(200)),
+  });
+
+  await retryFetch("https://example.test", {}, options);
+  assert.equal(cancellations, 1);
+  assert.equal(calls, 2);
 });
 
 test("allows explicit opt-in for an idempotent custom method", async () => {
