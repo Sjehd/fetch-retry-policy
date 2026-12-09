@@ -11,8 +11,20 @@ The default policy retries only `GET`, `HEAD`, and `OPTIONS`. This avoids accide
 
 ## Install
 
+This package is prepared for npm publication but is **not published to the npm registry yet**.
+
+Clone the repository for local use:
+
 ```sh
-npm install fetch-retry-policy
+git clone https://github.com/Sjehd/fetch-retry-policy.git
+cd fetch-retry-policy
+npm test
+```
+
+To use it from another local project, install the cloned directory by path:
+
+```sh
+npm install ../fetch-retry-policy
 ```
 
 ## Usage
