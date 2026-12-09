@@ -66,7 +66,7 @@ controller.abort();
 - If you opt in to retries for a request with a streaming body, ensure the body can be recreated for every attempt. Fetch request bodies are not generally replayable.
 - A retry policy cannot determine whether a remote server completed an operation before a network failure.
 - The wrapper returns the final `Response`; callers remain responsible for checking `response.ok` and consuming the body.
-- Retry-After values are capped to prevent unexpectedly long waits.
+- `Retry-After` accepts integer delta-seconds or an HTTP date; fractional seconds are invalid. Accepted delays are capped to prevent unexpectedly long waits.
 - This package does not add request timeouts. Use an `AbortSignal` when a deadline is required.
 
 ## Development

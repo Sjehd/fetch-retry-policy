@@ -28,14 +28,18 @@ function abortableSleep(milliseconds, signal) {
 
 /**
  * Parse the HTTP Retry-After header as delta-seconds or an HTTP date.
+ * Delta-seconds follow the HTTP grammar and therefore contain whole digits only.
  * Returns null when the value is absent or invalid.
  */
 export function parseRetryAfter(value, now = Date.now()) {
   if (typeof value !== "string" || value.trim() === "") return null;
 
   const trimmed = value.trim();
-  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
-    return Math.max(0, Math.ceil(Number(trimmed) * 1000));
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (!Number.isFinite(seconds)) return null;
+    const milliseconds = seconds * 1000;
+    return Number.isFinite(milliseconds) ? milliseconds : Number.MAX_SAFE_INTEGER;
   }
 
   const timestamp = Date.parse(trimmed);
@@ -43,7 +47,7 @@ export function parseRetryAfter(value, now = Date.now()) {
   return Math.max(0, timestamp - now);
 }
 
-function validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random }) {
+function validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random, now }) {
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
     throw new TypeError("maxAttempts must be an integer greater than or equal to 1.");
   }
@@ -53,6 +57,7 @@ function validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs
     }
   }
   if (typeof random !== "function") throw new TypeError("random must be a function.");
+  if (typeof now !== "function") throw new TypeError("now must be a function.");
 }
 
 function getHeader(response, name) {
@@ -85,7 +90,7 @@ export async function retryFetch(input, init = {}, options = {}) {
     now = Date.now,
   } = options;
 
-  validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random });
+  validateOptions({ maxAttempts, baseDelayMs, maxDelayMs, maxRetryAfterMs, random, now });
   if (typeof fetchImpl !== "function") throw new TypeError("A Fetch-compatible fetchImpl function is required.");
   if (typeof sleep !== "function") throw new TypeError("sleep must be a function.");
   if (!retryStatuses || typeof retryStatuses.has !== "function") {

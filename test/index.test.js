@@ -25,10 +25,13 @@ function testOptions(overrides = {}) {
   };
 }
 
-test("parses Retry-After delta seconds and HTTP dates", () => {
+test("parses Retry-After integer delta seconds and HTTP dates", () => {
   assert.equal(parseRetryAfter("2"), 2_000);
-  assert.equal(parseRetryAfter("0.25"), 250);
+  assert.equal(parseRetryAfter("0"), 0);
+  assert.equal(parseRetryAfter("0.25"), null);
+  assert.equal(parseRetryAfter("1.5"), null);
   assert.equal(parseRetryAfter("Wed, 21 Oct 2015 07:28:00 GMT", Date.parse("Wed, 21 Oct 2015 07:27:58 GMT")), 2_000);
+  assert.equal(parseRetryAfter("Wed, 21 Oct 2015 07:27:00 GMT", Date.parse("Wed, 21 Oct 2015 07:28:00 GMT")), 0);
   assert.equal(parseRetryAfter("invalid"), null);
   assert.equal(parseRetryAfter(null), null);
 });
@@ -66,6 +69,19 @@ test("honors Retry-After and caps the requested delay", async () => {
 
   await retryFetch("https://example.test", {}, options);
   assert.deepEqual(delays, [1_500]);
+});
+
+test("uses exponential full-jitter backoff when Retry-After is absent or invalid", async () => {
+  let calls = 0;
+  const { delays, options } = testOptions({
+    random: () => 1,
+    fetchImpl: async () => (++calls === 1
+      ? response(503, { "retry-after": "1.5" })
+      : calls === 2 ? response(503) : response(200)),
+  });
+
+  await retryFetch("https://example.test", {}, options);
+  assert.deepEqual(delays, [100, 200]);
 });
 
 test("uses exponential full-jitter backoff when Retry-After is absent", async () => {
@@ -110,6 +126,10 @@ test("validates retry configuration", async () => {
   await assert.rejects(
     retryFetch("https://example.test", {}, { fetchImpl: async () => response(200), maxAttempts: 0 }),
     /maxAttempts/,
+  );
+  await assert.rejects(
+    retryFetch("https://example.test", {}, { fetchImpl: async () => response(200), now: 1 }),
+    /now/,
   );
 });
 

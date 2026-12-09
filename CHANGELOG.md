@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- Parse Retry-After delta-seconds according to HTTP syntax (whole digits only).
+- Fall back to bounded jitter when a Retry-After value is invalid.
+- Validate the injected clock option and cover the new cases with tests.
+
 ## 1.1.0
 
 - Added complete npm package metadata and an explicit published-file allowlist.
