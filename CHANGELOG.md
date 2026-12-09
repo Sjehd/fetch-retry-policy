@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Added complete npm package metadata and an explicit published-file allowlist.
+- Added a prepublish check so tests and syntax validation run before publishing.
+- Expanded CI to test supported Node.js versions across Linux, Windows, and macOS.
+- Added a package-content check that does not publish to the registry.
+
 ## 1.0.0
 
 - Initial release of a dependency-free Fetch retry wrapper.

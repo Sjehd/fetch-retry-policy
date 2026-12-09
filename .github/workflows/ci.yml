@@ -2,21 +2,40 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20, 22, 24]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run check
+
+  package:
+    name: Verify npm package contents
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Create package manifest without publishing
+        run: npm pack --dry-run --json > npm-pack.json
+      - name: Check required files
+        run: |
+          node -e 'const fs = require("node:fs"); const pack = JSON.parse(fs.readFileSync("npm-pack.json", "utf8"))[0]; const files = new Set(pack.files.map((file) => file.path)); const required = ["package.json", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md", "src/index.js"]; const missing = required.filter((file) => !files.has(file)); if (missing.length) { console.error("Missing package files:", missing.join(", ")); process.exit(1); } console.log("Verified package contents:", pack.name, pack.version);'
