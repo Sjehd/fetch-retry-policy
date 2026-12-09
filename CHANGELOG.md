@@ -3,6 +3,7 @@
 ## 1.1.1
 
 - Parse Retry-After delta-seconds according to HTTP syntax (whole digits only).
+- Validate HTTP-date formats before parsing to avoid treating arbitrary strings as dates.
 - Fall back to bounded jitter when a Retry-After value is invalid.
 - Validate the injected clock and random samples.
 - Add regression coverage for aborting retry waits and cancelling discarded response bodies.

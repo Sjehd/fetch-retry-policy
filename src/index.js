@@ -1,5 +1,6 @@
 const DEFAULT_RETRY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 const DEFAULT_RETRY_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const HTTP_DATE_PATTERN = /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT|(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2} \d{2}:\d{2}:\d{2} GMT|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?: [1-9]|[12]\d|3[01]) \d{2}:\d{2}:\d{2} \d{4})$/;
 
 function abortError(signal) {
   return signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
@@ -50,6 +51,7 @@ export function parseRetryAfter(value, now = Date.now()) {
     return Number.isFinite(milliseconds) ? milliseconds : Number.MAX_SAFE_INTEGER;
   }
 
+  if (!HTTP_DATE_PATTERN.test(trimmed)) return null;
   const timestamp = Date.parse(trimmed);
   if (!Number.isFinite(timestamp)) return null;
   return Math.max(0, timestamp - now);

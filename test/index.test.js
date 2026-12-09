@@ -31,6 +31,8 @@ test("parses Retry-After integer delta seconds and HTTP dates", () => {
   assert.equal(parseRetryAfter("0.25"), null);
   assert.equal(parseRetryAfter("1.5"), null);
   assert.equal(parseRetryAfter("Wed, 21 Oct 2015 07:28:00 GMT", Date.parse("Wed, 21 Oct 2015 07:27:58 GMT")), 2_000);
+  assert.equal(parseRetryAfter("Sunday, 06-Nov-94 08:49:37 GMT", Date.parse("Sun, 06 Nov 1994 08:49:36 GMT")), 1_000);
+  assert.equal(parseRetryAfter("Sun Nov  6 08:49:37 1994", Date.parse("Sun, 06 Nov 1994 08:49:36 GMT")), 1_000);
   assert.equal(parseRetryAfter("Wed, 21 Oct 2015 07:27:00 GMT", Date.parse("Wed, 21 Oct 2015 07:28:00 GMT")), 0);
   assert.equal(parseRetryAfter("invalid"), null);
   assert.equal(parseRetryAfter(null), null);
@@ -143,11 +145,11 @@ test("validates retry configuration and random samples", async () => {
 
 test("aborts the real retry wait when the request signal is aborted", async () => {
   const controller = new AbortController();
-  const { options } = testOptions({
+  const options = {
     baseDelayMs: 1_000,
     random: () => 1,
     fetchImpl: async () => response(503),
-  });
+  };
   const promise = retryFetch("https://example.test", { signal: controller.signal }, options);
   setTimeout(() => controller.abort(new Error("cancelled by test")), 10);
   await assert.rejects(promise, /cancelled by test/);
